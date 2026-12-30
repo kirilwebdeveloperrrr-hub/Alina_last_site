@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IT Friends // Зимовий табір</title>
+  <style>
+    :root {
+      --bg-top: #071124;
+      --bg-mid: #10254a;
+      --glass: rgba(10, 22, 46, 0.72);
+      --glass-border: rgba(125, 211, 252, 0.3);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --gold: #fbbf24;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--sans);
+      background: var(--bg-top);
+      color: var(--text);
+      user-select: none;
+    }
+
+    /* Повноекранний Canvas зі сценою та сніжками */
+    #winterCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: crosshair;
+      display: block;
+    }
+
+    /* Верхній шар з інтерфейсом */
+    .ui-layer {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      align-items: center;
+      padding: 14px 18px 0;
+    }
+
+    /* Панель керування зверху */
+    .top-bar {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      pointer-events: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22d3ee;
+      box-shadow: 0 0 10px #22d3ee;
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.65; }
+    }
+
+    .brand span {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: #e0f2fe;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      backdrop-filter: blur(12px);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 14px var(--accent-glow);
+      transform: translateY(-1px);
+    }
+
+    .btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    /* Головна картка-щоденник (тримається у верхніх 58% екрана) */
+    .diary-card {
+      width: 100%;
+      max-width: 1040px;
+      max-height: 56vh;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      border-radius: 20px;
+      padding: 16px 20px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .diary-card.hidden {
+      opacity: 0;
+      transform: translateY(-20px) scale(0.98);
+      pointer-events: none;
+    }
+
+    /* Смужка статистики */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .stat-box {
+      background: rgba(15, 32, 66, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 12px;
+      padding: 8px 12px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--accent);
+      text-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Вкладки днів */
+    .days-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tabs-left {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .day-tab {
+      background: rgba(15, 32, 66, 0.7);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .day-tab:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .day-tab.active {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #7dd3fc;
+      color: #fff;
+      box-shadow: 0 0 14px rgba(14, 165, 233, 0.45);
+    }
+
+    .day-tab.special.active {
+      background: linear-gradient(135deg, #d97706, #f59e0b);
+      border-color: #fde68a;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.45);
+    }
+
+    /* Контент вибраного дня */
+    .day-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .day-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #f0f9ff;
+    }
+
+    .day-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+
+    .day-badge.gold {
+      background: rgba(251, 191, 36, 0.18);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+    }
+
+    .event-item {
+      background: rgba(15, 32, 66, 0.62);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+      padding: 9px 12px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .event-item:hover {
+      border-color: var(--accent);
+      background: rgba(22, 48, 96, 0.72);
+    }
+
+    .event-item.done {
+      border-color: rgba(74, 222, 128, 0.55);
+      background: rgba(20, 83, 45, 0.35);
+    }
+
+    .event-icon {
+      font-size: 18px;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+
+    .event-content h4 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .event-item.done .event-content h4 {
+      text-decoration: line-through;
+      color: #86efac;
+    }
+
+    .event-content p {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+
+    /* Підказка внизу */
+    .hint-pill {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      background: rgba(7, 17, 36, 0.7);
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      backdrop-filter: blur(8px);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: #e0f2fe;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Модальне вікно «Вайб дня» */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(3, 8, 20, 0.65);
+      backdrop-filter: blur(6px);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(11, 24, 52, 0.94);
+      border: 1px solid var(--accent);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 25px var(--accent-glow);
+      text-align: center;
+    }
+
+    .modal-box .vibe-emoji {
+      font-size: 42px;
+      margin-bottom: 8px;
+    }
+
+    .modal-box h3 {
+      font-size: 20px;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+
+    .modal-box p {
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+
+    .modal-code {
+      background: #061021;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 10px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #7dd3fc;
+      text-align: left;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 720px) {
+      .stats-row {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .diary-card {
+        max-height: 58vh;
+        padding: 12px 14px;
+      }
+      .stat-num {
+        font-size: 17px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Повноекранна зимова сцена з дітьми, що граються у сніжки -->
+  <canvas id="winterCanvas"></canvas>
+
+  <!-- Інтерфейс -->
+  <div class="ui-layer">
+    <div class="top-bar">
+      <div class="brand">
+        <div class="dot"></div>
+        <span>IT Friends // Зимовий табір</span>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="snowBtn">❄️ Снігопад</button>
+        <button class="btn" id="windBtn">🔊 Вітер: Вимк</button>
+        <button class="btn" id="toggleCardBtn">👁️ Сховати картку</button>
+      </div>
+    </div>
+
+    <div class="diary-card" id="diaryCard">
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-num" id="statDays">0</div>
+          <div class="stat-label">Днів у таборі</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statSki">0</div>
+          <div class="stat-label">Днів на лижах</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statClip">0</div>
+          <div class="stat-label">Знятий кліп</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="statSnowballs">0</div>
+          <div class="stat-label">Кинуто сніжок</div>
+        </div>
+      </div>
+
+      <div class="days-tabs">
+        <div class="tabs-left" id="tabsContainer"></div>
+        <button class="btn active" id="vibeBtn">✨ Вайб дня</button>
+      </div>
+
+      <div class="day-header">
+        <div class="day-title" id="dayTitle"></div>
+        <div class="day-badge" id="dayBadge"></div>
+      </div>
+
+      <div class="timeline" id="timelineContainer"></div>
+    </div>
+  </div>
+
+  <div class="hint-pill">
+    Клікни по галявині внизу, щоб кинути свою сніжку ❄️ | Натискай на пункти дня, щоб відмічати їх
+  </div>
+
+  <!-- Модальне вікно «Вайб дня» -->
+  <div class="modal-backdrop" id="vibeModal">
+    <div class="modal-box">
+      <div class="vibe-emoji" id="vibeEmoji">🎿</div>
+      <h3 id="vibeTitle">Вайб дня</h3>
+      <p id="vibeDesc"></p>
+      <div class="modal-code" id="vibeCode"></div>
+      <button class="btn active" id="closeVibeBtn">Закрити</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================
+    // 1. ДАНІ ЩОДЕННИКА (5 ДНІВ ТАБОРУ)
+    // =========================================
+    const campDays = [
+      {
+        day: 1,
+        title: "День 1: Перший сніг і перший спуск",
+        badge: "🎿 Лижний день",
+        special: false,
+        vibeEmoji: "🎿",
+        vibeText: "Зарядка розбудила краще за будь-який будильник, у столовку бігли зі швидкістю світла, а на лижах вперше відчули справжній драйв гір!",
+        vibeCode: `day[1].energy = 100;\nday[1].activity = ["Зарядка", "Столовка", "IT", "English", "Лижі", "Свічка"];`,
+        events: [
+          { icon: "🏃", title: "Зарядка на морозі", desc: "Свіже гірське повітря і перші розминки разом із табором." },
+          { icon: "🍽️", title: "Спринт у столовку", desc: "Бігли так, ніби не їли цілий рік!" },
+          { icon: "💻", title: "Урок IT", desc: "Знайомство з кодом, ідеями та першими проєктами." },
+          { icon: "🇬🇧", title: "Англійська мова", desc: "Весела практика одразу після IT-сесії." },
+          { icon: "🎿", title: "Лижі", desc: "Перші уроки на схилі та море емоцій у снігу." },
+          { icon: "🕯️", title: "Вечірня свічка", desc: "Теплі розмови, підсумки дня та нові друзі." }
+        ]
+      },
+      {
+        day: 2,
+        title: "День 2: Вже впевненіше на схилі",
+        badge: "🎿 Лижний день",
+        special: false,
+        vibeEmoji: "🏔️",
+        vibeText: "Ноги ще пам'ятають вчорашні лижі, але на сніданок все одно прилетіли першими. На горі вже виходило гальмувати красиво!",
+        vibeCode: `day[2].skiSkill += 40;\nday[2].breakfastSpeed = "MAX";`,
+        events: [
+          { icon: "🏃", title: "Зарядка", desc: "Енергійний старт другого ранку в горах." },
+          { icon: "🍽️", title: "Спринт у столовку", desc: "Рекорд швидкості до столів зі сніданком." },
+          { icon: "💻", title: "Урок IT", desc: "Прокачка навичок і нові фішки в коді." },
+          { icon: "🇬🇧", title: "Англійська мова", desc: "Інтерактивні ігри та командні діалоги." },
+          { icon: "🎿", title: "Лижі", desc: "Довші спуски та сміх на підйомнику." },
+          { icon: "🕯️", title: "Вечірня свічка", desc: "Затишний вечір і ділимось найсмішнішими моментами." }
+        ]
+      },
+      {
+        day: 3,
+        title: "День 3: Екватор табору та швидкість",
+        badge: "🎿 Лижний день",
+        special: false,
+        vibeEmoji: "⚡",
+        vibeText: "Третій день — пік командного духу. Вранці зарядка, вдень код і англійська, а на лижах уже справжні перегони з вітром.",
+        vibeCode: `day[3].status = "LEGENDARY";\nday[3].mood = "❄️🔥";`,
+        events: [
+          { icon: "🏃", title: "Зарядка", desc: "Синхронні стрибки та заряд позитиву на весь день." },
+          { icon: "🍽️", title: "Спринт у столовку", desc: "Жодна порція не залишилась без уваги." },
+          { icon: "💻", title: "Урок IT", desc: "Серйозна робота над крутими табірними проєктами." },
+          { icon: "🇬🇧", title: "Англійська мова", desc: "Нові слова, квести та живе спілкування." },
+          { icon: "🎿", title: "Лижі", desc: "Впевнені повороти і фото на вершині." },
+          { icon: "🕯️", title: "Вечірня свічка", desc: "Пісні, жарти та щирі історії." }
+        ]
+      },
+      {
+        day: 4,
+        title: "День 4: Зйомки нашого кліпу!",
+        badge: "🎬 Спецдень: Кліп",
+        special: true,
+        vibeEmoji: "🎬",
+        vibeText: "Особливий день без лиж, але з камерами, дублями, танцями і купою сміху. Усі відчули себе справжніми зірками!",
+        vibeCode: `day[4].mode = "MOVIE_SET";\nday[4].takes = Infinity;\nday[4].ski = false;`,
+        events: [
+          { icon: "🏃", title: "Зарядка", desc: "Розігрів перед великим знімальним днем." },
+          { icon: "🍽️", title: "Спринт у столовку", desc: "Набираємось сил перед камерами." },
+          { icon: "💻", title: "Урок IT", desc: "Логіка, креатив і фінальні штрихи в проєктах." },
+          { icon: "🇬🇧", title: "Англійська мова", desc: "Підзарядка сленгом і командними челенджами." },
+          { icon: "🎬", title: "Зйомки кліпу", desc: "Кадри в снігу, дублі, сміх і супер-атмосфера!" },
+          { icon: "🕯️", title: "Вечірня свічка", desc: "Обговорюємо найкращі дублі дня." }
+        ]
+      },
+      {
+        day: 5,
+        title: "День 5: Фінальний спуск і спогади",
+        badge: "🎿 Фінальні лижі",
+        special: false,
+        vibeEmoji: "🏆",
+        vibeText: "Останній день у таборі пролетів як один спуск з найбільшої гори. Встигли все: і наїстися, і повчитись, і востаннє катнути на лижах!",
+        vibeCode: `day[5].memories = "FOREVER";\nreturn "Найкращий зимовий табір!";`,
+        events: [
+          { icon: "🏃", title: "Зарядка", desc: "Остання ранкова зарядка на зимовому повітрі." },
+          { icon: "🍽️", title: "Спринт у столовку", desc: "Фінальний забіг за найсмачнішим сніданком." },
+          { icon: "💻", title: "Урок IT", desc: "Підсумки тижня і презентація своїх ідей." },
+          { icon: "🇬🇧", title: "Англійська мова", desc: "Фінальна практика і теплі побажання." },
+          { icon: "🎿", title: "Фінальні лижі", desc: "Максимум швидкості та яскравих фото на згадку." },
+          { icon: "🕯️", title: "Фінальна свічка", desc: "Слова вдячності, обійми та плани повернутися!" }
+        ]
+      }
+    ];
+
+    let currentDayIndex = 0;
+    let totalSnowballs = 0;
+    const completedEvents = {};
+
+    const tabsContainer = document.getElementById("tabsContainer");
+    const dayTitle = document.getElementById("dayTitle");
+    const dayBadge = document.getElementById("dayBadge");
+    const timelineContainer = document.getElementById("timelineContainer");
+    const statSnowballs = document.getElementById("statSnowballs");
+
+    // Анімовані лічильники статистики
+    function animateValue(id, target, duration = 900) {
+      const el = document.getElementById(id);
+      const start = 0;
+      const startTime = performance.now();
+      function update(now) {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        el.textContent = Math.floor(start + (target - start) * eased);
+        if (progress < 1) requestAnimationFrame(update);
+      }
+      requestAnimationFrame(update);
+    }
+
+    animateValue("statDays", 5, 700);
+    animateValue("statSki", 4, 850);
+    animateValue("statClip", 1, 600);
+
+    function renderTabs() {
+      tabsContainer.innerHTML = "";
+      campDays.forEach((d, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "day-tab" + (idx === currentDayIndex ? " active" : "") + (d.special ? " special" : "");
+        btn.textContent = d.special ? `День ${d.day} 🎬` : `День ${d.day} 🎿`;
+        btn.onclick = () => {
+          currentDayIndex = idx;
+          renderTabs();
+          renderDay();
+        };
+        tabsContainer.appendChild(btn);
+      });
+    }
+
+    function renderDay() {
+      const d = campDays[currentDayIndex];
+      dayTitle.textContent = d.title;
+      dayBadge.textContent = d.badge;
+      dayBadge.className = "day-badge" + (d.special ? " gold" : "");
+
+      timelineContainer.innerHTML = "";
+      d.events.forEach((ev, i) => {
+        const key = `${d.day}-${i}`;
+        const item = document.createElement("div");
+        item.className = "event-item" + (completedEvents[key] ? " done" : "");
+        item.innerHTML = `
+          <div class="event-icon">${ev.icon}</div>
+          <div class="event-content">
+            <h4>${ev.title}</h4>
+            <p>${ev.desc}</p>
+          </div>
+        `;
+        item.onclick = (e) => {
+          completedEvents[key] = !completedEvents[key];
+          item.classList.toggle("done");
+          if (completedEvents[key]) {
+            spawnBurst(e.clientX, e.clientY, 16, "#7dd3fc");
+          }
+        };
+        timelineContainer.appendChild(item);
+      });
+    }
+
+    renderTabs();
+    renderDay();
+
+    // Модалка «Вайб дня»
+    const vibeModal = document.getElementById("vibeModal");
+    document.getElementById("vibeBtn").onclick = () => {
+      const d = campDays[currentDayIndex];
+      document.getElementById("vibeEmoji").textContent = d.vibeEmoji;
+      document.getElementById("vibeTitle").textContent = `Вайб: День ${d.day}`;
+      document.getElementById("vibeDesc").textContent = d.vibeText;
+      document.getElementById("vibeCode").textContent = d.vibeCode;
+      vibeModal.classList.add("open");
+    };
+    document.getElementById("closeVibeBtn").onclick = () => vibeModal.classList.remove("open");
+    vibeModal.onclick = (e) => { if (e.target === vibeModal) vibeModal.classList.remove("open"); };
+
+    // Кнопка приховування картки
+    const diaryCard = document.getElementById("diaryCard");
+    const toggleCardBtn = document.getElementById("toggleCardBtn");
+    let cardHidden = false;
+    toggleCardBtn.onclick = () => {
+      cardHidden = !cardHidden;
+      diaryCard.classList.toggle("hidden", cardHidden);
+      toggleCardBtn.textContent = cardHidden ? "📖 Показати щоденник" : "👁️ Сховати картку";
+      toggleCardBtn.classList.toggle("active", cardHidden);
+    };
+
+    // Режими снігу
+    const snowModes = [
+      { label: "🌨️ Тиха ніч", count: 80, speed: 0.7, wind: 0.3 },
+      { label: "❄️ Снігопад", count: 160, speed: 1.4, wind: 0.9 },
+      { label: "💨 Хуртовина", count: 260, speed: 2.6, wind: 2.8 }
+    ];
+    let snowModeIdx = 1;
+    const snowBtn = document.getElementById("snowBtn");
+    snowBtn.onclick = () => {
+      snowModeIdx = (snowModeIdx + 1) % snowModes.length;
+      snowBtn.textContent = snowModes[snowModeIdx].label;
+      syncSnowflakes();
+    };
+
+    // Звук вітру (Web Audio API)
+    let audioCtx = null;
+    let windGain = null;
+    let windOn = false;
+    const windBtn = document.getElementById("windBtn");
+    windBtn.onclick = () => {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const bufferSize = audioCtx.sampleRate * 2;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        noise.loop = true;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 320;
+
+        windGain = audioCtx.createGain();
+        windGain.gain.value = 0.0;
+
+        noise.connect(filter);
+        filter.connect(windGain);
+        windGain.connect(audioCtx.destination);
+        noise.start();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      windOn = !windOn;
+      windGain.gain.setTargetAtTime(windOn ? 0.08 : 0.0, audioCtx.currentTime, 0.25);
+      windBtn.textContent = windOn ? "🔊 Вітер: Увімк" : "🔊 Вітер: Вимк";
+      windBtn.classList.toggle("active", windOn);
+    };
+
+    // =========================================
+    // 2. ЗИМОВА СЦЕНА ТА ГРА ДІТЕЙ У СНІЖКИ
+    // =========================================
+    const canvas = document.getElementById("winterCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+
+    let stars = [];
+    let snowflakes = [];
+    let flyingSnowballs = [];
+    let particles = [];
+    let shoutBubbles = [];
+    let kids = [];
+    let forts = [];
+
+    function initScene() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+
+      // Зірки
+      stars = Array.from({ length: 75 }, () => ({
+        x: Math.random() * W,
+        y: Math.random() * (H * 0.55),
+        r: Math.random() * 1.8 + 0.5,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      // Снігові фортеці на нижній галявині
+      const groundY = H * 0.72;
+      forts = [
+        { x: W * 0.19, y: groundY + H * 0.08, w: 92, h: 30 },
+        { x: W * 0.50, y: groundY + H * 0.13, w: 105, h: 32 },
+        { x: W * 0.81, y: groundY + H * 0.08, w: 92, h: 30 }
+      ];
+
+      // 8 великих, яскравих дітей на відкритій галявині
+      const outfits = [
+        { jacket: "#ef4444", hat: "#fbbf24", scarf: "#fef08a", pants: "#1e3a8a" },
+        { jacket: "#06b6d4", hat: "#f43f5e", scarf: "#ffffff", pants: "#1e293b" },
+        { jacket: "#10b981", hat: "#a855f7", scarf: "#fde68a", pants: "#0f172a" },
+        { jacket: "#f97316", hat: "#38bdf8", scarf: "#e0f2fe", pants: "#1e3a8a" },
+        { jacket: "#8b5cf6", hat: "#22d3ee", scarf: "#fef08a", pants: "#1e293b" },
+        { jacket: "#ec4899", hat: "#34d399", scarf: "#ffffff", pants: "#1e3a8a" },
+        { jacket: "#3b82f6", hat: "#fb923c", scarf: "#fef08a", pants: "#0f172a" },
+        { jacket: "#eab308", hat: "#ef4444", scarf: "#e0f2fe", pants: "#1e293b" }
+      ];
+
+      kids = outfits.map((o, i) => {
+        const team = i < 4 ? "left" : "right";
+        const minX = team === "left" ? W * 0.07 : W * 0.55;
+        const maxX = team === "left" ? W * 0.45 : W * 0.93;
+        const x = minX + Math.random() * (maxX - minX);
+        const y = H * 0.70 + Math.random() * (H * 0.21);
+        return {
+          id: i,
+          team,
+          x,
+          y,
+          tx: x,
+          ty: y,
+          minX,
+          maxX,
+          dir: team === "left" ? 1 : -1,
+          outfit: o,
+          walkPhase: Math.random() * Math.PI * 2,
+          throwTimer: 1.0 + Math.random() * 2.5,
+          duckTimer: 0,
+          hitTimer: 0,
+          throwAnim: 0,
+          scale: Math.max(0.88, Math.min(1.25, H / 720)) * (0.9 + (y - H * 0.7) / (H * 0.6))
+        };
+      });
+
+      syncSnowflakes();
+    }
+
+    function syncSnowflakes() {
+      const target = snowModes[snowModeIdx].count;
+      while (snowflakes.length < target) {
+        snowflakes.push({
+          x: Math.random() * W,
+          y: Math.random() * H,
+          r: Math.random() * 2.6 + 1,
+          speed: Math.random() * 1.1 + 0.5,
+          drift: Math.random() * Math.PI * 2
+        });
+      }
+      if (snowflakes.length > target) snowflakes.length = target;
+    }
+
+    function spawnBurst(x, y, count = 12, color = "#ffffff") {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = Math.random() * 3.8 + 1.2;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 1.5,
+          r: Math.random() * 3.2 + 1.5,
+          life: 1,
+          color
+        });
+      }
+    }
+
+    const shouts = ["Ой!", "Бум!", "Єс!", "Хі-хі!", "Лови!", "Мимо!"];
+    function addShout(x, y, text) {
+      shoutBubbles.push({
+        x, y,
+        text: text || shouts[Math.floor(Math.random() * shouts.length)],
+        life: 1.1
+      });
+    }
+
+    function launchSnowball(sx, sy, tx, ty, fromPlayer = false, ownerTeam = null) {
+      const duration = fromPlayer ? 0.45 : 0.68 + Math.random() * 0.25;
+      flyingSnowballs.push({
+        sx, sy, tx, ty,
+        t: 0,
+        duration,
+        arc: fromPlayer ? 70 : 60 + Math.random() * 45,
+        ownerTeam,
+        fromPlayer
+      });
+      if (fromPlayer) {
+        totalSnowballs++;
+        statSnowballs.textContent = totalSnowballs;
+      }
+    }
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const tx = e.clientX - rect.left;
+      const ty = e.clientY - rect.top;
+      launchSnowball(W * 0.5, H + 10, tx, ty, true, "player");
+    });
+
+    // Малювання північного сяйва
+    function drawAurora(time) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(0, H * 0.08, 0, H * 0.42);
+      grad.addColorStop(0, "rgba(34, 211, 238, 0)");
+      grad.addColorStop(0.5, "rgba(45, 212, 191, 0.16)");
+      grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.38);
+      for (let x = 0; x <= W; x += 40) {
+        const y = H * 0.22 + Math.sin(x * 0.004 + time * 0.5) * 32 + Math.cos(x * 0.007 - time * 0.3) * 18;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H * 0.48);
+      ctx.lineTo(0, H * 0.48);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Дерев'яний будиночок табору і ліхтар
+    function drawBackground() {
+      const horizonY = H * 0.62;
+
+      // Небо
+      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+      sky.addColorStop(0, "#050d1d");
+      sky.addColorStop(0.6, "#0d2144");
+      sky.addColorStop(1, "#1b3a6b");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, horizonY);
+
+      // Зірки
+      const time = performance.now() * 0.001;
+      for (const s of stars) {
+        const alpha = 0.4 + 0.6 * Math.abs(Math.sin(time * 1.4 + s.phase));
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Місяць
+      ctx.fillStyle = "#fef9c3";
+      ctx.shadowColor = "rgba(254, 249, 195, 0.55)";
+      ctx.shadowBlur = 26;
+      ctx.beginPath();
+      ctx.arc(W * 0.88, H * 0.16, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      drawAurora(time);
+
+      // Засніжені гори
+      ctx.fillStyle = "#162d54";
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(W * 0.18, H * 0.44);
+      ctx.lineTo(W * 0.36, horizonY);
+      ctx.lineTo(W * 0.56, H * 0.40);
+      ctx.lineTo(W * 0.78, horizonY);
+      ctx.lineTo(W * 0.94, H * 0.46);
+      ctx.lineTo(W, horizonY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Снігові шапки гір
+      ctx.fillStyle = "rgba(226, 232, 240, 0.45)";
+      [[0.18, 0.44], [0.56, 0.40], [0.94, 0.46]].forEach(([px, py]) => {
+        ctx.beginPath();
+        ctx.moveTo(W * px, H * py);
+        ctx.lineTo(W * (px - 0.045), H * (py + 0.065));
+        ctx.lineTo(W * (px + 0.045), H * (py + 0.065));
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Засніжена галявина (нижні 38% екрана)
+      const ground = ctx.createLinearGradient(0, horizonY, 0, H);
+      ground.addColorStop(0, "#cbd5e1");
+      ground.addColorStop(0.25, "#e2e8f0");
+      ground.addColorStop(1, "#f8fafc");
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, horizonY, W, H - horizonY);
+
+      // Ялинки на горизонті
+      const treePositions = [0.05, 0.12, 0.25, 0.38, 0.63, 0.73, 0.87, 0.95];
+      treePositions.forEach((tp, i) => {
+        const tx = W * tp;
+        const ty = horizonY + 8;
+        const th = 58 + (i % 3) * 18;
+        ctx.fillStyle = "#0f3d3e";
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - th);
+        ctx.lineTo(tx - 24, ty);
+        ctx.lineTo(tx + 24, ty);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(241, 245, 249, 0.8)";
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - th);
+        ctx.lineTo(tx - 10, ty - th * 0.6);
+        ctx.lineTo(tx + 10, ty - th * 0.6);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Затишний будиночок табору справа на горизонті
+      const cx = W * 0.77;
+      const cy = horizonY + 12;
+      ctx.fillStyle = "#451a03";
+      ctx.fillRect(cx - 48, cy - 42, 96, 42);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.moveTo(cx - 58, cy - 40);
+      ctx.lineTo(cx, cy - 78);
+      ctx.lineTo(cx + 58, cy - 40);
+      ctx.closePath();
+      ctx.fill();
+      // Теплі вікна
+      ctx.fillStyle = "#fbbf24";
+      ctx.shadowColor = "#fbbf24";
+      ctx.shadowBlur = 16;
+      ctx.fillRect(cx - 32, cy - 28, 18, 18);
+      ctx.fillRect(cx + 14, cy - 28, 18, 18);
+      ctx.shadowBlur = 0;
+
+      // Ліхтар зліва
+      const lx = W * 0.17;
+      const ly = horizonY + 18;
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(lx - 2.5, ly - 76, 5, 76);
+      ctx.fillStyle = "#fef08a";
+      ctx.shadowColor = "#fde047";
+      ctx.shadowBlur = 24;
+      ctx.beginPath();
+      ctx.arc(lx, ly - 78, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // Малювання снігових фортець
+    function drawForts() {
+      for (const f of forts) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y + 8, f.w * 0.56, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(f.x - f.w / 2, f.y - f.h, f.w, f.h + 8, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        // Цеглинки зі снігу
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath();
+        ctx.roundRect(f.x - f.w / 2 + 8, f.y - f.h + 4, f.w - 16, 10, 6);
+        ctx.fill();
+      }
+    }
+
+    // Малювання однієї дитини (крупно і виразно!)
+    function drawKid(k, dt) {
+      const s = k.scale;
+      const duckOffset = k.duckTimer > 0 ? 11 : 0;
+      const bob = Math.abs(Math.sin(k.walkPhase)) * 4;
+      const baseX = k.x;
+      const baseY = k.y;
+
+      ctx.save();
+      ctx.translate(baseX, baseY);
+      ctx.scale(s, s);
+
+      // Тінь на снігу
+      ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 18, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(0, duckOffset - bob);
+
+      // Ноги та зимові черевики
+      const legSwing = Math.sin(k.walkPhase) * 6;
+      ctx.fillStyle = k.outfit.pants;
+      ctx.fillRect(-9 + legSwing * 0.4, -18, 7, 18);
+      ctx.fillRect(2 - legSwing * 0.4, -18, 7, 18);
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(-11 + legSwing * 0.4, -3, 11, 6, 3);
+      ctx.roundRect(1 - legSwing * 0.4, -3, 11, 6, 3);
+      ctx.fill();
+
+      // Куртка
+      ctx.fillStyle = k.outfit.jacket;
+      ctx.beginPath();
+      ctx.roundRect(-14, -44, 28, 29, 9);
+      ctx.fill();
+
+      // Рухомий шарф
+      ctx.fillStyle = k.outfit.scarf;
+      ctx.fillRect(-13, -44, 26, 6);
+      ctx.save();
+      ctx.translate(k.dir < 0 ? 8 : -8, -40);
+      ctx.rotate(Math.sin(performance.now() * 0.008 + k.id) * 0.28 * k.dir);
+      ctx.fillRect(-4, 0, 7, 18);
+      ctx.restore();
+
+      // Рука з рукавицею (піднімається при кидку!)
+      const armAngle = k.throwAnim > 0 ? -1.4 * k.dir : 0.35 * k.dir + legSwing * 0.04;
+      ctx.save();
+      ctx.translate(k.dir * 11, -37);
+      ctx.rotate(armAngle);
+      ctx.fillStyle = k.outfit.jacket;
+      ctx.beginPath();
+      ctx.roundRect(-4, 0, 8, 17, 4);
+      ctx.fill();
+      ctx.fillStyle = k.outfit.hat;
+      ctx.beginPath();
+      ctx.arc(0, 17, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Голова
+      ctx.fillStyle = "#fde68a";
+      ctx.beginPath();
+      ctx.arc(0, -56, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Рум'яні щічки та очі
+      ctx.fillStyle = "rgba(244, 63, 94, 0.45)";
+      ctx.beginPath();
+      ctx.arc(-6, -54, 2.7, 0, Math.PI * 2);
+      ctx.arc(6, -54, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(k.dir * 3 - 3.5, -58, 1.8, 0, Math.PI * 2);
+      ctx.arc(k.dir * 3 + 3.5, -58, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Усмішка
+      ctx.strokeStyle = "#78350f";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(k.dir * 2, -53.5, 4, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+
+      // Шапка з помпоном
+      ctx.fillStyle = k.outfit.hat;
+      ctx.beginPath();
+      ctx.arc(0, -60, 13, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, -75, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      drawBackground();
+      drawForts();
+
+      // Оновлення та сортування дітей за глибиною Y
+      for (const k of kids) {
+        if (k.duckTimer > 0) k.duckTimer -= dt;
+        if (k.throwAnim > 0) k.throwAnim -= dt;
+
+        const dx = k.tx - k.x;
+        const dy = k.ty - k.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 6) {
+          const speed = 58;
+          k.x += (dx / dist) * speed * dt;
+          k.y += (dy / dist) * speed * dt;
+          k.walkPhase += dt * 11;
+          k.dir = dx >= 0 ? 1 : -1;
+        } else if (Math.random() < 0.015) {
+          k.tx = k.minX + Math.random() * (k.maxX - k.minX);
+          k.ty = H * 0.70 + Math.random() * (H * 0.21);
+        }
+
+        // Кидання сніжки у суперника
+        k.throwTimer -= dt;
+        if (k.throwTimer <= 0) {
+          const enemies = kids.filter(o => o.team !== k.team);
+          if (enemies.length) {
+            const target = enemies[Math.floor(Math.random() * enemies.length)];
+            k.dir = target.x >= k.x ? 1 : -1;
+            k.throwAnim = 0.35;
+            launchSnowball(k.x + k.dir * 12, k.y - 45 * k.scale, target.x, target.y - 34 * target.scale, false, k.team);
+          }
+          k.throwTimer = 1.6 + Math.random() * 2.6;
+        }
+      }
+
+      kids.sort((a, b) => a.y - b.y).forEach(k => drawKid(k, dt));
+
+      // Летючі сніжки
+      for (let i = flyingSnowballs.length - 1; i >= 0; i--) {
+        const b = flyingSnowballs[i];
+        b.t += dt / b.duration;
+        const x = b.sx + (b.tx - b.sx) * b.t;
+        const y = b.sy + (b.ty - b.sy) * b.t - Math.sin(b.t * Math.PI) * b.arc;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "rgba(255,255,255,0.85)";
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(x, y, b.fromPlayer ? 7 : 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        if (b.t >= 1) {
+          spawnBurst(b.tx, b.ty, b.fromPlayer ? 18 : 10, "#ffffff");
+          for (const k of kids) {
+            if (Math.hypot(k.x - b.tx, (k.y - 34 * k.scale) - b.ty) < 34) {
+              k.duckTimer = 0.55;
+              if (Math.random() < 0.7 || b.fromPlayer) addShout(k.x, k.y - 78 * k.scale);
+            }
+          }
+          flyingSnowballs.splice(i, 1);
+        }
+      }
+
+      // Іскри снігу
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.14;
+        p.life -= dt * 1.9;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // Вигуки («Ой!», «Бум!»)
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      for (let i = shoutBubbles.length - 1; i >= 0; i--) {
+        const s = shoutBubbles[i];
+        s.y -= dt * 26;
+        s.life -= dt * 1.1;
+        if (s.life <= 0) {
+          shoutBubbles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.min(1, s.life);
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.roundRect(s.x - 24, s.y - 16, 48, 22, 10);
+        ctx.fill();
+        ctx.fillStyle = "#fde047";
+        ctx.fillText(s.text, s.x, s.y);
+        ctx.globalAlpha = 1;
+      }
+
+      // Падаючий сніг
+      const mode = snowModes[snowModeIdx];
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+      for (const f of snowflakes) {
+        f.y += f.speed * mode.speed;
+        f.x += Math.sin(now * 0.001 + f.drift) * 0.4 + mode.wind;
+        if (f.y > H) { f.y = -6; f.x = Math.random() * W; }
+        if (f.x > W) f.x = 0;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("resize", initScene);
+    initScene();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
